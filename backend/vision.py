@@ -21,6 +21,8 @@ _lock = Lock()
 def _predict(path, image, **kwargs):
     with _lock:
         if path not in _models:
+            if not Path(path).is_file():
+                raise FileNotFoundError(f"YOLO model file not found: {path}")
             _models[path] = YOLO(path)
         return _models[path].predict(image, conf=CONFIDENCE, verbose=False, max_det=500, **kwargs)[0]
 

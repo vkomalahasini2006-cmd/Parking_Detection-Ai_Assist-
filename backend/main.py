@@ -1,7 +1,9 @@
 """ParkVision AI API. Run: uvicorn main:app --port 8000"""
 import asyncio
 import io
+import os
 import secrets
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -12,10 +14,11 @@ load_dotenv()
 
 import cv2
 import qrcode
-from fastapi import Depends, FastAPI, File, HTTPException, Query, Response, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
+from pymongo.errors import PyMongoError
 
 import assistant
 import auth
@@ -24,11 +27,44 @@ import detection
 import monitoring
 import occupancy
 import reports
-from db import PERSISTENT, clean, db
+from db import PERSISTENT, clean, db, db_status, init_db
 
-app = FastAPI(title="ParkVision AI")
-app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
-                   allow_methods=["*"], allow_headers=["*"])
+
+def _cors_origins() -> list[str]:
+    origins = []
+    for raw in (os.getenv("CORS_ORIGINS", ""), os.getenv("FRONTEND_URL", "")):
+        for item in raw.split(","):
+            origin = item.strip().rstrip("/")
+            if origin and origin not in origins:
+                origins.append(origin)
+    return origins
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="ParkVision AI", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins(),
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(PyMongoError)
+def pymongo_exception_handler(_request: Request, _exc: PyMongoError):
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Database is currently unavailable. Check MongoDB Atlas connectivity."},
+    )
+
+
 app.include_router(auth.router)
 signed_in = [Depends(auth.current_user)]
 admin_only = [Depends(auth.admin)]
@@ -38,7 +74,18 @@ monitoring.setup(app)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "database": "mongodb" if PERSISTENT else "in-memory (not saved)"}
+    status = db_status()
+    if not PERSISTENT:
+        db_label = "in-memory (not saved)"
+    elif status["connected"]:
+        db_label = "mongodb (connected)"
+    else:
+        db_label = "mongodb (disconnected)"
+    return {
+        "status": "ok" if status["connected"] else "degraded",
+        "database": db_label,
+        "db_connected": status["connected"],
+    }
 
 
 # ---------- cameras and layouts ----------

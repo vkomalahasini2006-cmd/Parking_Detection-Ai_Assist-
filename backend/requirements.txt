@@ -3,13 +3,14 @@ uvicorn[standard]
 groq
 python-dotenv
 ultralytics==8.4.259
-opencv-python
+opencv-python-headless
 lap
 python-multipart
 pillow
 prometheus-client
 psutil
-pymongo
+pymongo[srv]
+certifi
 mongomock
 qrcode[pil]
 tzdata
