@@ -28,6 +28,8 @@ services:
         sync: false
       - key: METRICS_TOKEN
         generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
       - key: TIMEZONE
         value: Asia/Kolkata
       - key: FRAME_INTERVAL

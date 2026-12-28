@@ -14,7 +14,11 @@ from email.message import EmailMessage
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from google.auth import exceptions as google_errors
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token
 from pydantic import BaseModel, Field
+from pymongo.errors import DuplicateKeyError
 
 from db import db
 
@@ -43,8 +47,10 @@ def _sign(body):
     return hmac.new(SECRET, body.encode(), hashlib.sha256).hexdigest()
 
 
-def make_token(email):
-    body = base64.urlsafe_b64encode(json.dumps({"sub": email, "exp": time.time() + 12 * 3600}).encode()).decode()
+def make_token(user):
+    # "v" lets us sign out every old session by raising the user's token_version.
+    claims = {"sub": user["email"], "v": user.get("token_version", 0), "exp": time.time() + 12 * 3600}
+    body = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode()
     return f"{body}.{_sign(body)}"
 
 
@@ -54,7 +60,8 @@ def user_from_token(token):
         if not hmac.compare_digest(sig, _sign(body)):
             return None
         data = json.loads(base64.urlsafe_b64decode(body))
-        return db.users.find_one({"email": data["sub"]}) if data["exp"] > time.time() else None
+        user = db.users.find_one({"email": data["sub"]}) if data["exp"] > time.time() else None
+        return user if user and data.get("v", 0) == user.get("token_version", 0) else None
     except Exception:
         return None
 
@@ -104,11 +111,73 @@ def register(body: Register):
 @router.post("/login")
 def login(body: Login):
     user = db.users.find_one({"email": body.email.strip().lower()})
-    if not user or not hmac.compare_digest(
-        hash_password(body.password, user["password"].split("$")[0]), user["password"]
-    ):
-        raise HTTPException(401, "Wrong email or password.")
-    return {"user": public(user), "access_token": make_token(user["email"])}
+    stored = (user or {}).get("password")  # Google accounts have no password
+    if not stored or not hmac.compare_digest(hash_password(body.password, stored.split("$")[0]), stored):
+        raise HTTPException(401, "Wrong email or password. If you use Google, sign in with the Google button.")
+    return session_for(user)
+
+
+def session_for(user):
+    return {"user": public(user), "access_token": make_token(user)}
+
+
+class GoogleLogin(BaseModel):
+    credential: str = Field(..., min_length=20, max_length=4096)
+
+
+def verify_google(credential):
+    """Check the ID token's signature, expiry, issuer and audience. Returns its claims."""
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    if not client_id:
+        raise HTTPException(503, "Google sign-in is not configured.")
+    try:
+        return id_token.verify_oauth2_token(credential, google_requests.Request(), client_id, clock_skew_in_seconds=10)
+    except google_errors.TransportError:
+        raise HTTPException(502, "Could not reach Google. Please try again.")
+    except (ValueError, google_errors.GoogleAuthError):
+        raise HTTPException(401, "Google sign-in failed. Please try again.")
+
+
+@router.post("/google")
+def google_login(body: GoogleLogin):
+    claims = verify_google(body.credential)
+    sub = claims.get("sub")
+    email = str(claims.get("email", "")).strip().lower()
+    if not sub or not email or claims.get("email_verified") not in (True, "true"):
+        raise HTTPException(401, "Your Google email address is not verified.")
+
+    user = db.users.find_one({"google_sub": sub})
+    if user:
+        return session_for(user)
+
+    # Google is only authoritative for Gmail and Workspace addresses. For others,
+    # "verified" may be out of date, so it must not give access by email address.
+    if not (email.endswith("@gmail.com") or claims.get("hd")):
+        raise HTTPException(403, "Use a Gmail or Google Workspace account, or sign in with a password.")
+
+    name = (str(claims.get("name") or "").strip() or email.split("@")[0])[:80]
+    user = db.users.find_one({"email": email})
+    if not user:
+        user = {"email": email, "name": name, "google_sub": sub,
+                "role": "admin" if db.users.count_documents({}) == 0 else "operator"}
+        try:
+            db.users.insert_one(user)
+            return session_for(user)
+        except DuplicateKeyError:  # two sign-ins at the same moment
+            user = db.users.find_one({"email": email})
+
+    if user.get("google_sub") not in (None, sub):
+        raise HTTPException(409, "This email is linked to a different Google account.")
+    if not user.get("google_sub"):
+        # The old password was never proven to belong to the email's owner: remove it,
+        # end existing sessions and cancel any pending reset links.
+        db.users.update_one({"email": email}, {
+            "$set": {"google_sub": sub, "name": name},
+            "$unset": {"password": ""},
+            "$inc": {"token_version": 1},
+        })
+        db.password_resets.delete_many({"email": email})
+    return session_for(db.users.find_one({"email": email}))
 
 
 class ForgotPassword(BaseModel):
@@ -248,7 +317,8 @@ def reset_password(body: ResetPassword):
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if not record or not expires_at or expires_at <= now:
         raise HTTPException(400, "This reset link is invalid or has expired.")
-    result = db.users.update_one({"email": record["email"]}, {"$set": {"password": hash_password(body.password)}})
+    result = db.users.update_one({"email": record["email"]}, {
+        "$set": {"password": hash_password(body.password)}, "$inc": {"token_version": 1}})
     if result.matched_count == 0:
         raise HTTPException(400, "This reset link is invalid or has expired.")
     db.password_resets.delete_many({"email": record["email"]})
