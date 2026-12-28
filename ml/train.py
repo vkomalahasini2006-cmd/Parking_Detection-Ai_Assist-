@@ -3,7 +3,7 @@
     pip install ultralytics==8.4.259
     python train.py --data /content/pklot/data.yaml
 
-Copy the resulting best.pt into backend/.
+Copy the exported best.onnx into backend/.
 """
 import argparse
 
@@ -19,3 +19,6 @@ model = YOLO(args.model)
 model.train(data=args.data, epochs=args.epochs, imgsz=640, patience=15, batch=16)
 metrics = model.val(split="test")
 print(f"precision {metrics.box.mp:.3f}  recall {metrics.box.mr:.3f}  mAP50 {metrics.box.map50:.3f}")
+
+# The server runs ONNX: copy both runs/.../best.pt and best.onnx into backend/.
+model.export(format="onnx", imgsz=640, dynamic=True)
