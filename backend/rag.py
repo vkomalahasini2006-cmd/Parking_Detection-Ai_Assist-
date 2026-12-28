@@ -69,9 +69,12 @@ def search(query, k=5):
             or d["title"].lower() == "entry and exit"
         ]
         if wanted:
-            monitoring.RAG_LATENCY.observe(time.perf_counter() - started)
+            elapsed = time.perf_counter() - started
+            monitoring.RAG_LATENCY.observe(elapsed)
             monitoring.RAG_QUERIES.labels("hit").inc()
-            return [{**{k_: v for k_, v in doc.items() if k_ != "tokens"}, "score": 10.0} for doc in wanted[:15]]
+            results = [{**{k_: v for k_, v in doc.items() if k_ != "tokens"}, "score": 10.0} for doc in wanted[:15]]
+            monitoring.record_rag(elapsed, len(results))
+            return results
     words = set(tokens(query))
     average = sum(sum(d["tokens"].values()) for d in docs) / max(len(docs), 1)
     scored = []
@@ -87,9 +90,12 @@ def search(query, k=5):
         if score >= MIN_SCORE:
             scored.append((score, doc))
     scored.sort(key=lambda item: -item[0])
-    monitoring.RAG_LATENCY.observe(time.perf_counter() - started)
+    elapsed = time.perf_counter() - started
+    monitoring.RAG_LATENCY.observe(elapsed)
     monitoring.RAG_QUERIES.labels("hit" if scored else "miss").inc()
     if scored:
         monitoring.RAG_SCORE.observe(scored[0][0])
-    return [{**{k_: v for k_, v in doc.items() if k_ != "tokens"}, "score": round(score, 2)}
-            for score, doc in scored[:k]]
+    results = [{**{k_: v for k_, v in doc.items() if k_ != "tokens"}, "score": round(score, 2)}
+               for score, doc in scored[:k]]
+    monitoring.record_rag(elapsed, len(results))
+    return results
