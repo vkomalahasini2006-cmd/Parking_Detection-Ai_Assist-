@@ -8,6 +8,7 @@ import os
 import secrets
 import smtplib
 import time
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
@@ -132,7 +133,8 @@ def _send_reset_email(to_email: str, name: str, reset_url: str):
     user = os.getenv("SMTP_USER", "").strip()
     password = os.getenv("SMTP_PASSWORD", "").strip().replace(" ", "")
     sender = os.getenv("SMTP_FROM", user).strip()
-    if not user or not password:
+    api_key = os.getenv("BREVO_API_KEY", "").strip()
+    if not api_key and (not user or not password):
         raise HTTPException(
             503,
             "Email sending is not configured yet. Set SMTP_USER and a Gmail App Password in SMTP_PASSWORD inside backend/.env.",
@@ -169,6 +171,25 @@ def _send_reset_email(to_email: str, name: str, reset_url: str):
         subtype="html",
     )
 
+    if api_key:  # HTTPS email, for hosts that block SMTP ports (e.g. Render free)
+        payload = {
+            "sender": {"name": "ParkVision AI", "email": sender},
+            "to": [{"email": to_email}],
+            "subject": msg["Subject"],
+            "textContent": msg.get_body(("plain",)).get_content(),
+            "htmlContent": msg.get_body(("html",)).get_content(),
+        }
+        request = urllib.request.Request(
+            "https://api.brevo.com/v3/smtp/email", data=json.dumps(payload).encode(),
+            headers={"api-key": api_key, "content-type": "application/json", "accept": "application/json"},
+        )
+        try:
+            urllib.request.urlopen(request, timeout=15).close()
+        except Exception as error:
+            print(f"Password reset email failed: {error}")
+            raise HTTPException(502, "Could not send password reset email. Check BREVO_API_KEY and the verified sender.")
+        return
+
     try:
         if port == 465:
             with smtplib.SMTP_SSL(host, port, timeout=15) as smtp:
@@ -193,7 +214,8 @@ def _send_reset_email(to_email: str, name: str, reset_url: str):
 
 @router.post("/forgot-password")
 def forgot(body: ForgotPassword):
-    if not os.getenv("SMTP_USER", "").strip() or not os.getenv("SMTP_PASSWORD", "").strip():
+    smtp_ready = os.getenv("SMTP_USER", "").strip() and os.getenv("SMTP_PASSWORD", "").strip()
+    if not os.getenv("BREVO_API_KEY", "").strip() and not smtp_ready:
         raise HTTPException(
             503,
             "Email sending is not configured yet. Set SMTP_USER=parkvision777@gmail.com and a Gmail App Password in SMTP_PASSWORD inside backend/.env.",

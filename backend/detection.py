@@ -1,37 +1,19 @@
-"""Parking space detection with the trained YOLO model (best.pt)."""
-import gc
+"""Parking space detection with the trained YOLO model (best.onnx)."""
 import io
 import os
 from datetime import datetime, timezone
-from pathlib import Path
-from threading import Lock
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+import numpy as np
 from PIL import Image, ImageOps
-os.environ.setdefault("YOLO_AUTOINSTALL", "false")  # never pip-install at runtime
 
 import monitoring
+import vision
 from db import clean, db
 
-MODEL_PATH = Path(os.getenv("YOLO_MODEL_PATH") or Path(__file__).with_name("best.pt"))
-CONFIDENCE = float(os.getenv("YOLO_CONFIDENCE", "0.25"))
-IMGSZ = int(os.getenv("YOLO_IMGSZ", "640"))
 MAX_BYTES = 10 * 1024 * 1024
 
 router = APIRouter()
-_lock = Lock()
-_model = None
-
-
-def get_model():
-    global _model
-    if _model is None:
-        if not MODEL_PATH.is_file():
-            raise HTTPException(status_code=503, detail="Detection model file best.pt is missing.")
-        from ultralytics import YOLO
-
-        _model = YOLO(str(MODEL_PATH))
-    return _model
 
 
 @router.post("/detect")
@@ -45,29 +27,28 @@ def detect(image: UploadFile = File(...)):
     except Exception:
         raise HTTPException(status_code=400, detail="That file is not a readable image.")
 
-    with _lock:
-        model = get_model()
-        result = model.predict(picture, conf=CONFIDENCE, imgsz=IMGSZ, max_det=500, verbose=False)[0]
-        gc.collect()
+    try:
+        found = vision.detect_spaces(np.asarray(picture)[:, :, ::-1])  # models expect BGR
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail="Detection model file best.onnx is missing.")
 
-    width, height = picture.size
     # Number the spaces roughly top to bottom, then left to right.
-    boxes = sorted(result.boxes, key=lambda b: (round(float(b.xyxy[0][1]) / height, 1), float(b.xyxy[0][0])))
+    found.sort(key=lambda f: (round(f["box"][1], 1), f["box"][0]))
     slots = []
-    for number, box in enumerate(boxes, start=1):
-        x1, y1, x2, y2 = box.xyxy[0].tolist()
-        occupied = result.names[int(box.cls)] == "space-occupied"
-        monitoring.CONFIDENCE.observe(float(box.conf))
+    for number, space in enumerate(found, start=1):
+        x1, y1, x2, y2 = space["box"]
+        occupied = space["occupied"]
+        monitoring.CONFIDENCE.observe(space["confidence"])
         monitoring.SPACES.labels("occupied" if occupied else "vacant").inc()
         slots.append({
             "id": f"S{number:03d}",
             "status": "Occupied" if occupied else "Vacant",
-            "confidence": round(float(box.conf) * 100, 1),
+            "confidence": round(space["confidence"] * 100, 1),
             "box": {
-                "left": f"{x1 / width * 100:.3f}%",
-                "top": f"{y1 / height * 100:.3f}%",
-                "width": f"{(x2 - x1) / width * 100:.3f}%",
-                "height": f"{(y2 - y1) / height * 100:.3f}%",
+                "left": f"{x1 * 100:.3f}%",
+                "top": f"{y1 * 100:.3f}%",
+                "width": f"{(x2 - x1) * 100:.3f}%",
+                "height": f"{(y2 - y1) * 100:.3f}%",
             },
         })
 

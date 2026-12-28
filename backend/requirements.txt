@@ -1,13 +1,9 @@
---extra-index-url https://download.pytorch.org/whl/cpu
-torch
-torchvision
 fastapi
 uvicorn[standard]
 groq
 python-dotenv
-ultralytics==8.4.259
+onnxruntime
 opencv-python-headless
-lap
 python-multipart
 pillow
 prometheus-client

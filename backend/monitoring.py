@@ -1,4 +1,5 @@
 """Prometheus metrics for ParkVision AI, scraped from GET /metrics and shown in Grafana."""
+import hmac
 import os
 import time
 
@@ -177,7 +178,10 @@ def setup(app):
                 LATENCY.labels(endpoint).observe(time.perf_counter() - start)
 
     @app.get("/metrics", include_in_schema=False)
-    def metrics():
+    def metrics(request: Request):
+        token = os.getenv("METRICS_TOKEN", "")
+        if token and not hmac.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {token}".encode()):
+            return Response(status_code=401)
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     _setup_otel(app)
