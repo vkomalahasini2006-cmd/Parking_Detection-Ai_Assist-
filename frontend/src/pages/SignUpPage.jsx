@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, User } from
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import AuthLayout from "../components/auth/AuthLayout";
+import GoogleButton from "../components/auth/GoogleButton";
 import Button from "../components/ui/Button";
 import { registerUser } from "../services/authApi";
 
@@ -111,151 +112,152 @@ export default function SignUpPage() {
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          {formError && (
-            <div role="alert" className="rounded-xl border border-[#F87171]/35 bg-[#F87171]/10 px-3.5 py-2.5 text-xs text-[#FCA5A5]">
-              {formError}
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="signup-name" className="block text-xs font-medium text-body">
-              Full name
-            </label>
-            <div className="relative mt-1.5">
-              <User size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                id="signup-name"
-                name="fullName"
-                type="text"
-                autoComplete="name"
-                value={fullName}
-                onChange={(event) => {
-                  setFullName(event.target.value);
-                  if (errors.fullName) setErrors((prev) => ({ ...prev, fullName: "" }));
-                }}
-                placeholder="Alex Morgan"
-                aria-invalid={Boolean(errors.fullName)}
-                className={`field h-11 pl-10 ${errors.fullName ? "border-[#F87171] focus:border-[#F87171] focus:ring-[#F87171]/20" : ""}`}
-              />
-            </div>
-            {errors.fullName && <p className="mt-1.5 text-xs text-[#FCA5A5]">{errors.fullName}</p>}
-          </div>
-
-          <div>
-            <label htmlFor="signup-email" className="block text-xs font-medium text-body">
-              Email address
-            </label>
-            <div className="relative mt-1.5">
-              <Mail size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                id="signup-email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                  if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
-                }}
-                placeholder="alex@parkvision.ai"
-                aria-invalid={Boolean(errors.email)}
-                className={`field h-11 pl-10 ${errors.email ? "border-[#F87171] focus:border-[#F87171] focus:ring-[#F87171]/20" : ""}`}
-              />
-            </div>
-            {errors.email && <p className="mt-1.5 text-xs text-[#FCA5A5]">{errors.email}</p>}
-          </div>
-
-          <div>
-            <label htmlFor="signup-password" className="block text-xs font-medium text-body">
-              Password
-            </label>
-            <div className="relative mt-1.5">
-              <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                id="signup-password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="new-password"
-                value={password}
-                onChange={(event) => {
-                  setPassword(event.target.value);
-                  if (errors.password) setErrors((prev) => ({ ...prev, password: "" }));
-                }}
-                placeholder="At least 8 characters"
-                aria-invalid={Boolean(errors.password)}
-                className={`field h-11 pl-10 pr-11 ${errors.password ? "border-[#F87171] focus:border-[#F87171] focus:ring-[#F87171]/20" : ""}`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((visible) => !visible)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-elevated hover:text-ink"
-              >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-            </div>
-            {password && (
-              <div className="mt-2 flex items-center gap-2">
-                <div className="grid flex-1 grid-cols-3 gap-1">
-                  {[1, 2, 3].map((step) => (
-                    <span
-                      key={step}
-                      className={`h-1 rounded-full transition-colors ${
-                        strength.score >= step
-                          ? step === 3
-                            ? "bg-[#34D399]"
-                            : step === 2
-                              ? "bg-azure"
-                              : "bg-violet"
-                          : "bg-inset"
-                      }`}
-                    />
-                  ))}
-                </div>
-                <span className="text-[11px] text-muted">{strength.label}</span>
+        <>
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            {formError && (
+              <div role="alert" className="rounded-xl border border-[#F87171]/35 bg-[#F87171]/10 px-3.5 py-2.5 text-xs text-[#FCA5A5]">
+                {formError}
               </div>
             )}
-            {errors.password && <p className="mt-1.5 text-xs text-[#FCA5A5]">{errors.password}</p>}
-          </div>
 
-          <div>
-            <label htmlFor="signup-confirm" className="block text-xs font-medium text-body">
-              Confirm password
-            </label>
-            <div className="relative mt-1.5">
-              <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                id="signup-confirm"
-                name="confirmPassword"
-                type={showConfirm ? "text" : "password"}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(event) => {
-                  setConfirmPassword(event.target.value);
-                  if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: "" }));
-                }}
-                placeholder="Re-enter your password"
-                aria-invalid={Boolean(errors.confirmPassword)}
-                className={`field h-11 pl-10 pr-11 ${errors.confirmPassword ? "border-[#F87171] focus:border-[#F87171] focus:ring-[#F87171]/20" : ""}`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirm((visible) => !visible)}
-                aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
-                className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-elevated hover:text-ink"
-              >
-                {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
+            <div>
+              <label htmlFor="signup-name" className="block text-xs font-medium text-body">
+                Full name
+              </label>
+              <div className="relative mt-1.5">
+                <User size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  id="signup-name"
+                  name="fullName"
+                  type="text"
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(event) => {
+                    setFullName(event.target.value);
+                    if (errors.fullName) setErrors((prev) => ({ ...prev, fullName: "" }));
+                  }}
+                  placeholder="Alex Morgan"
+                  aria-invalid={Boolean(errors.fullName)}
+                  className={`field h-11 pl-10 ${errors.fullName ? "border-[#F87171] focus:border-[#F87171] focus:ring-[#F87171]/20" : ""}`}
+                />
+              </div>
+              {errors.fullName && <p className="mt-1.5 text-xs text-[#FCA5A5]">{errors.fullName}</p>}
             </div>
-            {errors.confirmPassword && <p className="mt-1.5 text-xs text-[#FCA5A5]">{errors.confirmPassword}</p>}
-          </div>
 
-          <Button type="submit" disabled={submitting} className="mt-2 h-11 w-full">
-            {submitting ? (
-              <>
-                <Loader2 size={16} className="animate-spin" />
-                Creating account...
+            <div>
+              <label htmlFor="signup-email" className="block text-xs font-medium text-body">
+                Email address
+              </label>
+              <div className="relative mt-1.5">
+                <Mail size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  id="signup-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
+                  }}
+                  placeholder="alex@parkvision.ai"
+                  aria-invalid={Boolean(errors.email)}
+                  className={`field h-11 pl-10 ${errors.email ? "border-[#F87171] focus:border-[#F87171] focus:ring-[#F87171]/20" : ""}`}
+                />
+              </div>
+              {errors.email && <p className="mt-1.5 text-xs text-[#FCA5A5]">{errors.email}</p>}
+            </div>
+
+            <div>
+              <label htmlFor="signup-password" className="block text-xs font-medium text-body">
+                Password
+              </label>
+              <div className="relative mt-1.5">
+                <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  id="signup-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    if (errors.password) setErrors((prev) => ({ ...prev, password: "" }));
+                  }}
+                  placeholder="At least 8 characters"
+                  aria-invalid={Boolean(errors.password)}
+                  className={`field h-11 pl-10 pr-11 ${errors.password ? "border-[#F87171] focus:border-[#F87171] focus:ring-[#F87171]/20" : ""}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-elevated hover:text-ink"
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+              {password && (
+                <div className="mt-2 flex items-center gap-2">
+                  <div className="grid flex-1 grid-cols-3 gap-1">
+                    {[1, 2, 3].map((step) => (
+                      <span
+                        key={step}
+                        className={`h-1 rounded-full transition-colors ${
+                          strength.score >= step
+                            ? step === 3
+                              ? "bg-[#34D399]"
+                              : step === 2
+                                ? "bg-azure"
+                                : "bg-violet"
+                            : "bg-inset"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[11px] text-muted">{strength.label}</span>
+                </div>
+              )}
+              {errors.password && <p className="mt-1.5 text-xs text-[#FCA5A5]">{errors.password}</p>}
+            </div>
+
+            <div>
+              <label htmlFor="signup-confirm" className="block text-xs font-medium text-body">
+                Confirm password
+              </label>
+              <div className="relative mt-1.5">
+                <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  id="signup-confirm"
+                  name="confirmPassword"
+                  type={showConfirm ? "text" : "password"}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(event) => {
+                    setConfirmPassword(event.target.value);
+                    if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: "" }));
+                  }}
+                  placeholder="Re-enter your password"
+                  aria-invalid={Boolean(errors.confirmPassword)}
+                  className={`field h-11 pl-10 pr-11 ${errors.confirmPassword ? "border-[#F87171] focus:border-[#F87171] focus:ring-[#F87171]/20" : ""}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((visible) => !visible)}
+                  aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
+                  className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-elevated hover:text-ink"
+                >
+                  {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+              {errors.confirmPassword && <p className="mt-1.5 text-xs text-[#FCA5A5]">{errors.confirmPassword}</p>}
+            </div>
+
+            <Button type="submit" disabled={submitting} className="mt-2 h-11 w-full">
+              {submitting ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  Creating account...
               </>
             ) : (
               <>
@@ -265,6 +267,8 @@ export default function SignUpPage() {
             )}
           </Button>
         </form>
+        <GoogleButton />
+        </>
       )}
 
       <div className="mt-6 border-t border-line pt-5 text-center text-sm text-body">

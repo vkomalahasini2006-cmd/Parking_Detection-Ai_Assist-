@@ -5,6 +5,11 @@ export async function loginUser({ email, password }) {
   return { user: data.user, token: data.access_token, demo: false };
 }
 
+export async function loginWithGoogle(credential) {
+  const data = await api("/api/auth/google", { method: "POST", json: { credential } });
+  return { user: data.user, token: data.access_token, demo: false };
+}
+
 export async function registerUser({ fullName, email, password }) {
   const data = await api("/api/auth/register", { method: "POST", json: { full_name: fullName, email, password } });
   return { ...data, demo: false };

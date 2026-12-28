@@ -2,6 +2,7 @@ import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AuthLayout from "../components/auth/AuthLayout";
+import GoogleButton from "../components/auth/GoogleButton";
 import EdithMascot from "../components/mascot/EdithMascot";
 import Button from "../components/ui/Button";
 import { useAuth } from "../context/AuthContext";
@@ -173,6 +174,7 @@ export default function LoginPage() {
           </p>
         </div>
       </form>
+      <GoogleButton />
 
       <div className="mt-6 border-t border-line pt-5 text-center text-sm text-body">
         Don’t have an account?{" "}
