@@ -1,4 +1,5 @@
 """Vehicle detection (COCO YOLO) + space detection (best.pt) + slot geometry."""
+import gc
 import os
 from pathlib import Path
 from threading import Lock
@@ -6,7 +7,6 @@ from threading import Lock
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 import cv2
 import numpy as np
-from ultralytics import YOLO
 
 HERE = Path(__file__).parent
 SPACE_MODEL = os.getenv("YOLO_MODEL_PATH") or str(HERE / "best.pt")
@@ -23,8 +23,16 @@ def _predict(path, image, **kwargs):
         if path not in _models:
             if not Path(path).is_file():
                 raise FileNotFoundError(f"YOLO model file not found: {path}")
+            from ultralytics import YOLO
+
+            if os.getenv("LOW_MEMORY_MODE", "").lower() in ("1", "true", "yes") and _models:
+                _models.clear()
+                gc.collect()
             _models[path] = YOLO(path)
-        return _models[path].predict(image, conf=CONFIDENCE, verbose=False, max_det=500, **kwargs)[0]
+        result = _models[path].predict(image, conf=CONFIDENCE, verbose=False, max_det=500, **kwargs)[0]
+        if os.getenv("LOW_MEMORY_MODE", "").lower() in ("1", "true", "yes"):
+            gc.collect()
+        return result
 
 
 def detect_vehicles(frame):

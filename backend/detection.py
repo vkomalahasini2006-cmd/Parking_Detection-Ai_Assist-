@@ -1,4 +1,5 @@
 """Parking space detection with the trained YOLO model (best.pt)."""
+import gc
 import io
 import os
 from datetime import datetime, timezone
@@ -8,13 +9,13 @@ from threading import Lock
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from PIL import Image, ImageOps
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")  # never pip-install at runtime
-from ultralytics import YOLO
 
 import monitoring
 from db import clean, db
 
 MODEL_PATH = Path(os.getenv("YOLO_MODEL_PATH") or Path(__file__).with_name("best.pt"))
 CONFIDENCE = float(os.getenv("YOLO_CONFIDENCE", "0.25"))
+IMGSZ = int(os.getenv("YOLO_IMGSZ", "640"))
 MAX_BYTES = 10 * 1024 * 1024
 
 router = APIRouter()
@@ -27,6 +28,8 @@ def get_model():
     if _model is None:
         if not MODEL_PATH.is_file():
             raise HTTPException(status_code=503, detail="Detection model file best.pt is missing.")
+        from ultralytics import YOLO
+
         _model = YOLO(str(MODEL_PATH))
     return _model
 
@@ -44,7 +47,8 @@ def detect(image: UploadFile = File(...)):
 
     with _lock:
         model = get_model()
-        result = model.predict(picture, conf=CONFIDENCE, imgsz=640, max_det=500, verbose=False)[0]
+        result = model.predict(picture, conf=CONFIDENCE, imgsz=IMGSZ, max_det=500, verbose=False)[0]
+        gc.collect()
 
     width, height = picture.size
     # Number the spaces roughly top to bottom, then left to right.
